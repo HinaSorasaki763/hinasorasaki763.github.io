@@ -4,6 +4,8 @@
   const font = '"Microsoft JhengHei", "Noto Sans TC", sans-serif';
 
   function draw(canvas, result, photo) {
+    const translate = result.translate || ((source, values = {}) =>
+      source.replace(/\{([a-z]+)\}/gi, (token, name) => values[name] ?? token));
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const ctx = canvas.getContext("2d");
@@ -17,13 +19,13 @@
     ctx.fillStyle = "#d7fa75";
     ctx.fillRect(0, 0, WIDTH, 10);
     label(result.title, 64, 90, 29, "#d7fa75");
-    label(`${result.nickname}答對了 ${result.score} 題`, 60, 184, 61, "#fff", 800);
-    label(`用時 ${(result.ms / 1000).toFixed(1)} 秒`, 64, 248, 33);
+    label(translate("{nickname}答對了 {score} 題", result), 60, 184, 61, "#fff", 800);
+    label(translate("用時 {seconds} 秒", { seconds: (result.ms / 1000).toFixed(1) }), 64, 248, 33);
     ctx.fillStyle = "#3c2b59";
     ctx.fillRect(64, 292, 872, 2);
-    label("答對最快的一題", 64, 354, 30);
+    label(translate("答對最快的一題"), 64, 354, 30);
     if (result.fastest) {
-      label(`第 ${result.fastest.position} 題 · ${(result.fastest.ms / 1000).toFixed(1)} 秒`, 64, 395, 25, "#d7fa75");
+      label(translate("第 {number} 題 · {seconds} 秒", { number: result.fastest.position, seconds: (result.fastest.ms / 1000).toFixed(1) }), 64, 395, 25, "#d7fa75");
     }
     ctx.fillStyle = "#140e22";
     ctx.fillRect(64, 422, 872, 274);
@@ -33,7 +35,7 @@
       const height = photo.height * ratio;
       ctx.drawImage(photo, 64 + (872 - width) / 2, 422 + (274 - height) / 2, width, height);
     } else {
-      label(result.fastest ? "這題沒有可顯示的圖片" : "這次沒有答對的題目", 96, 573, 27, "#e0d5f2");
+      label(translate(result.fastest ? "這題沒有可顯示的圖片" : "這次沒有答對的題目"), 96, 573, 27, "#e0d5f2");
     }
   }
 

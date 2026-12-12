@@ -20,6 +20,19 @@ let timer;
 let transitionTimer;
 let view = "";
 let editorKey = "";
+const english = window.QUIZ_ENGLISH;
+const languageButton = document.querySelector("#language-switch");
+const languageKey = "picture-quiz-language";
+let language = "zh";
+let finished;
+
+function t(source, values = {}) {
+  const translated = language === "en" && english ? (english.copy[source] ?? source) : source;
+  return translated.replace(/\{([a-z]+)\}/gi, (token, name) => values[name] ?? token);
+}
+
+const h = (source, values) => esc(t(source, values));
+const optionLabel = source => language === "en" && english ? (english.names[source] ?? source) : source;
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, char =>
@@ -44,7 +57,7 @@ function safeImage(value) {
 function picture(value, className, alt) {
   const source = safeImage(value);
   const image = source === "./fox.jpg" ? new URL(source, playUrl).href : source;
-  return image ? `<img class="${className}" src="${esc(image)}" alt="${alt}">` : "";
+  return image ? `<img class="${className}" src="${esc(image)}" alt="${esc(alt)}">` : "";
 }
 
 async function api(path, data, key) {
@@ -59,20 +72,21 @@ async function api(path, data, key) {
   };
   const response = await fetch(backend + "/api" + path, options);
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "暫時無法連線。");
+  if (!response.ok) throw new Error(t(result.error || "暫時無法連線。"));
   return result;
 }
 
 const scoresKey = () => "picture-quiz-scores:" + quiz.id;
 const quizPath = () => "/quiz/" + encodeURIComponent(quiz.id);
 const questionCount = (definition = quiz) => definition.questionCount ?? definition.questions.length;
-const questionTitle = (item, index) => item.prompt || `第 ${index + 1} 題`;
+const questionTitle = (item, index) => item.prompt ? t(item.prompt) : t("第 {number} 題", { number: index + 1 });
 
 function show(next, html) {
   clearInterval(timer);
   clearTimeout(transitionTimer);
   view = next;
   app.dataset.view = next;
+  if (languageButton) languageButton.hidden = !english || next === "play" || next === "finish";
   app.innerHTML = html;
   document.querySelectorAll("[data-go]").forEach(button => {
     if (button.dataset.go === next) button.setAttribute("aria-current", "page");
@@ -87,25 +101,25 @@ function home(message = "") {
   const title = homeCopy.title || quiz.title;
   show("home", `<section class="hero${image ? "" : " hero-compact"}">
     <div class="hero-copy">
-      ${title === defaultQuizTitle ? "" : '<p class="eyebrow">圖片問答</p>'}
-      <h1>${esc(title)}</h1>
+      ${title === defaultQuizTitle ? "" : `<p class="eyebrow">${h("圖片問答")}</p>`}
+      <h1>${h(title)}</h1>
       ${homeCopy.description ? `<p class="home-description">${esc(homeCopy.description)}</p>` : ""}
-      <p>${questionCount()} 題 · 每題 ${quiz.seconds} 秒</p>
+      <p>${h("{count} 題 · 每題 {seconds} 秒", { count: questionCount(), seconds: quiz.seconds })}</p>
       <form id="join" class="join">
-        <label>${esc(homeCopy.nicknameLabel)}<input name="nickname" placeholder="${esc(homeCopy.nicknamePlaceholder)}" maxlength="24" autocomplete="off" required></label>
-        <button class="primary" type="submit">${esc(homeCopy.startButton)}</button>
-        <small>${connected ? esc(homeCopy.leaderboardNote) : "本機預覽。成績只存在這個瀏覽器。"}</small>
+        <label>${h(homeCopy.nicknameLabel)}<input name="nickname" placeholder="${h(homeCopy.nicknamePlaceholder)}" maxlength="24" autocomplete="off" required></label>
+        <button class="primary" type="submit">${h(homeCopy.startButton)}</button>
+        <small>${h(connected ? homeCopy.leaderboardNote : "本機預覽。成績只存在這個瀏覽器。")}</small>
         <p class="error status" role="status">${esc(message)}</p>
       </form>
     </div>
-    ${image ? `<div class="hero-media">${picture(image, "", "挑戰圖片")}</div>` : ""}
-  </section>${image === "./fox.jpg" ? '<p class="credit">照片來源 <a href="https://www.nps.gov/yell/learn/nature/red-fox.htm">NPS / Neal Herbert</a></p>' : ""}`);
+    ${image ? `<div class="hero-media">${picture(image, "", t("挑戰圖片"))}</div>` : ""}
+  </section>${image === "./fox.jpg" ? `<p class="credit">${h("照片來源")} <a href="https://www.nps.gov/yell/learn/nature/red-fox.htm">NPS / Neal Herbert</a></p>` : ""}`);
   const form = document.querySelector("#join");
   form.onsubmit = async event => {
     event.preventDefault();
     const nickname = form.elements.nickname.value.trim();
     if (!nickname) {
-      form.querySelector(".status").textContent = "請輸入暱稱。";
+      form.querySelector(".status").textContent = t("請輸入暱稱。");
       return;
     }
     form.querySelector("button").disabled = true;
@@ -127,14 +141,14 @@ function question() {
   const item = game.item;
   show("play", `<section class="play-screen">
     <div class="meter">
-      <strong class="question-count"><span>題目</span> ${position + 1} / ${questionCount()}</strong>
-      <div class="clock" aria-label="剩餘秒數"><span>${quiz.seconds}</span></div>
+      <strong class="question-count"><span>${h("題目")}</span> ${position + 1} / ${questionCount()}</strong>
+      <div class="clock" aria-label="${h("剩餘秒數")}"><span>${quiz.seconds}</span></div>
     </div>
     <h2 class="question">${esc(questionTitle(item, position))}</h2>
-    ${picture(item.image, "question-image", "請觀察題目圖片")}
+    ${picture(item.image, "question-image", t("請觀察題目圖片"))}
     <div class="answers">${item.options.map((answer, index) =>
-      `<button class="answer a${index}" data-answer="${index}"><span class="answer-mark">${markers[index]}</span><span class="answer-label">${esc(answer)}</span><span class="answer-symbol" aria-hidden="true"></span></button>`).join("")}</div>
-    <div class="feedback"><strong id="feedback" role="status"></strong><button id="retry-answer" class="secondary" hidden>重試判分</button></div>
+      `<button class="answer a${index}" data-answer="${index}"><span class="answer-mark">${markers[index]}</span><span class="answer-label">${esc(optionLabel(answer))}</span><span class="answer-symbol" aria-hidden="true"></span></button>`).join("")}</div>
+    <div class="feedback"><strong id="feedback" role="status"></strong><button id="retry-answer" class="secondary" hidden>${h("重試判分")}</button></div>
   </section>`);
   const duration = quiz.seconds * 1000;
   const started = performance.now();
@@ -168,7 +182,7 @@ function question() {
     });
     const right = answer === correct;
     feedback.className = right ? "right" : "wrong";
-    feedback.textContent = answer === null ? "時間到" : right ? "答對了！" : "答錯了";
+    feedback.textContent = t(answer === null ? "時間到" : right ? "答對了！" : "答錯了");
     transitionTimer = setTimeout(() => {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
         continueGame(next);
@@ -192,14 +206,14 @@ function question() {
       reveal(answer, item.correct, orderedQuestion(quiz, game.layout, position + 1));
       return;
     }
-    feedback.textContent = "判分中";
+    feedback.textContent = t("判分中");
     try {
       const result = await api(quizPath() + "/answer", { ticket: game.ticket, position, answer, elapsed });
       reveal(result.answer, result.correct, result.next);
     } catch {
       if (!screen.isConnected) return;
       feedback.className = "wrong";
-      feedback.textContent = "暫時無法判分";
+      feedback.textContent = t("暫時無法判分");
       retry.hidden = false;
       retry.onclick = () => check(answer, elapsed);
     }
@@ -231,7 +245,7 @@ function question() {
 
 async function finish() {
   const activeGame = game;
-  show("finish", '<section class="card"><h2>正在結算成績</h2><p role="status">稍候片刻</p></section>');
+  show("finish", `<section class="card"><h2>${h("正在結算成績")}</h2><p role="status">${h("稍候片刻")}</p></section>`);
   const pending = app.firstElementChild;
   try {
     let result;
@@ -247,23 +261,32 @@ async function finish() {
       result = { score, ms, fastest: game.fastest };
     }
     if (!pending.isConnected || game !== activeGame) return;
-    show("result", `<section class="card result">
-      <p class="eyebrow">挑戰完成 · ${esc(game.nickname)}</p>
-      <h1>你的成績</h1><div class="score-big">${result.score} / ${questionCount()}</div>
-      ${Number.isFinite(result.ms) ? `<canvas id="result-image" class="result-image" role="img" aria-label="${esc(game.nickname)}答對 ${result.score} 題，用時 ${(result.ms / 1000).toFixed(1)} 秒"></canvas>` : ""}
-      ${pending.dataset.noStorage ? '<p class="error">瀏覽器未能儲存這筆成績。</p>' : ""}
-      <div class="actions"><button class="primary" id="see-scores">查看排行榜</button><button class="secondary" id="replay">再玩一次</button>${Number.isFinite(result.ms) ? '<button class="secondary" id="download-result" disabled>下載成績圖片</button>' : ""}</div>
-    </section>`);
-    app.querySelector("#see-scores").onclick = scores;
-    app.querySelector("#replay").onclick = () => home();
-    const canvas = app.querySelector("#result-image");
-    if (canvas) renderResultCard(canvas, { ...result, nickname: game.nickname, title: homeCopy.title || quiz.title });
+    finished = { ...result, nickname: game.nickname, noStorage: pending.dataset.noStorage };
+    showResult();
     if (result.score > 0) confetti();
   } catch (error) {
     if (!pending.isConnected) return;
-    show("finish", `<section class="card"><h2>暫時無法提交</h2><p class="error">${esc(error.message)}</p><button id="retry" class="primary">重新提交</button></section>`);
+    show("finish", `<section class="card"><h2>${h("暫時無法提交")}</h2><p class="error">${esc(error.message)}</p><button id="retry" class="primary">${h("重新提交")}</button></section>`);
     app.querySelector("#retry").onclick = finish;
   }
+}
+
+function showResult() {
+  const result = finished;
+  const hasTime = Number.isFinite(result.ms);
+  const summary = t("{nickname}答對了 {score} 題", result);
+  const time = hasTime ? t("用時 {seconds} 秒", { seconds: (result.ms / 1000).toFixed(1) }) : "";
+  show("result", `<section class="card result">
+    <p class="eyebrow">${h("挑戰完成 · {nickname}", result)}</p>
+    <h1>${h("你的成績")}</h1><div class="score-big">${result.score} / ${questionCount()}</div>
+    ${hasTime ? `<canvas id="result-image" class="result-image" role="img" aria-label="${esc(summary + ". " + time)}"></canvas>` : ""}
+    ${result.noStorage ? `<p class="error">${h("瀏覽器未能儲存這筆成績。")}</p>` : ""}
+    <div class="actions"><button class="primary" id="see-scores">${h("查看排行榜")}</button><button class="secondary" id="replay">${h("再玩一次")}</button>${hasTime ? `<button class="secondary" id="download-result" disabled>${h("下載成績圖片")}</button>` : ""}</div>
+  </section>`);
+  app.querySelector("#see-scores").onclick = scores;
+  app.querySelector("#replay").onclick = () => home();
+  const canvas = app.querySelector("#result-image");
+  if (canvas) renderResultCard(canvas, { ...result, title: t(homeCopy.title || quiz.title), translate: t });
 }
 
 async function renderResultCard(canvas, result) {
@@ -294,25 +317,25 @@ async function renderResultCard(canvas, result) {
 
 function reportMarkup(report, definition = quiz, hostView = false) {
   const count = report.count;
-  return `<section class="card"><h2>排行榜</h2><p>${count} 次完成 · ${connected || hostView ? "共同成績" : "本機成績"} · 答對題數優先，同分按用時排序</p>
+  return `<section class="card"><h2>${h("排行榜")}</h2><p>${h("{count} 次完成", { count })} · ${h(connected || hostView ? "共同成績" : "本機成績")} · ${h("答對題數優先，同分按用時排序")}</p>
     ${count ? `<ol class="leaders">${report.leaders.map((entry, index) =>
-      `<li><span>${index + 1}</span><span>${esc(entry.nickname)}</span><span class="leader-score">${entry.score}/${questionCount(definition)}${Number.isFinite(entry.ms) ? ` <small>${(entry.ms / 1000).toFixed(1)} 秒</small>` : ""}</span></li>`).join("")}</ol>` : "<p>目前還沒有完成紀錄。</p>"}
+      `<li><span>${index + 1}</span><span>${esc(entry.nickname)}</span><span class="leader-score">${entry.score}/${questionCount(definition)}${Number.isFinite(entry.ms) ? ` <small>${h("{seconds} 秒", { seconds: (entry.ms / 1000).toFixed(1) })}</small>` : ""}</span></li>`).join("")}</ol>` : `<p>${h("目前還沒有完成紀錄。")}</p>`}
   </section>${hostView && count ? `<section class="card"><h2>各題作答分布</h2>${definition.questions.map((item, i) =>
     `<details><summary>${esc(item.prompt ? `${i + 1}. ${item.prompt}` : questionTitle(item, i))}</summary><ul class="bars">${[...item.options, "未作答"].map((label, j) =>
       `<li><span>${esc(label)}</span><div class="bar a${j}" aria-hidden="true"><span style="width:${100 * report.distribution[i][j] / count}%"></span></div><span>${report.distribution[i][j]}</span></li>`).join("")}</ul></details>`).join("")}</section>` : ""}`;
 }
 
 async function scores() {
-  show("scores", '<section class="card"><h2>正在讀取排行榜</h2></section>');
+  show("scores", `<section class="card"><h2>${h("正在讀取排行榜")}</h2></section>`);
   const pending = app.firstElementChild;
   try {
     const report = connected ? await api(quizPath() + "/scores") : summarize(quiz, read(scoresKey(), []));
     if (!pending.isConnected) return;
-    show("scores", reportMarkup(report) + '<button class="secondary" id="refresh-scores">重新整理排行榜</button>');
+    show("scores", reportMarkup(report) + `<button class="secondary" id="refresh-scores">${h("重新整理排行榜")}</button>`);
     app.querySelector("#refresh-scores").onclick = scores;
   } catch (error) {
     if (!pending.isConnected) return;
-    show("scores", `<section class="card"><h2>排行榜</h2><p class="error">${esc(error.message)}</p><button id="refresh-scores">重試</button></section>`);
+    show("scores", `<section class="card"><h2>${h("排行榜")}</h2><p class="error">${esc(error.message)}</p><button id="refresh-scores">${h("重試")}</button></section>`);
     app.querySelector("#refresh-scores").onclick = scores;
   }
 }
@@ -540,7 +563,7 @@ function editor(message = "", initial = null) {
 document.querySelector("nav").onclick = event => {
   const page = event.target.closest("[data-go]")?.dataset.go;
   if (!page || page === view || view === "unavailable") return;
-  if (["play", "finish"].includes(view) && !confirm("離開會中斷這次挑戰，確定離開？")) return;
+  if (["play", "finish"].includes(view) && !confirm(t("離開會中斷這次挑戰，確定離開？"))) return;
   if (page === "home") home();
   if (page === "scores") scores();
   if (page === "edit") location.href = new URL("edit/", playUrl).href;
@@ -568,10 +591,37 @@ function editorLogin(message = "") {
   };
 }
 
+function updateLanguage() {
+  document.documentElement.lang = language === "en" ? "en" : "zh-Hant";
+  document.title = t(homeCopy.siteName);
+  document.querySelector("#site-name").textContent = document.title;
+  document.querySelector("nav").setAttribute("aria-label", t("主要導覽"));
+  document.querySelector('[data-go="home"]').textContent = t("挑戰");
+  document.querySelector('[data-go="scores"]').textContent = t("排行榜");
+  languageButton.textContent = language === "en" ? "繁中" : "English";
+  languageButton.lang = language === "en" ? "zh-Hant" : "en";
+}
+
 async function init() {
-  if (homeCopy) {
-    document.title = homeCopy.siteName;
-    document.querySelector("#site-name").textContent = homeCopy.siteName;
+  if (homeCopy && languageButton) {
+    const requested = route.searchParams.get("lang") || read(languageKey, "zh");
+    language = english && requested === "en" ? "en" : "zh";
+    updateLanguage();
+    languageButton.onclick = () => {
+      const nickname = app.querySelector('[name="nickname"]')?.value;
+      language = language === "en" ? "zh" : "en";
+      try { put(languageKey, language); } catch {}
+      route.searchParams.set("lang", language);
+      history.replaceState(null, "", route);
+      updateLanguage();
+      if (view === "scores") scores();
+      else if (view === "result") showResult();
+      else if (view === "unavailable") location.reload();
+      else {
+        home();
+        if (nickname) app.querySelector('[name="nickname"]').value = nickname;
+      }
+    };
   }
   if (backend && !localEditor) document.querySelector('[data-go="edit"]')?.remove();
   if (dedicatedEditor) {
@@ -588,7 +638,7 @@ async function init() {
       quiz = await api("/quiz/current");
       connected = true;
     } catch (error) {
-      show("unavailable", `<section class="card"><h2>無法開啟問答</h2><p class="error">${esc(error.message)}</p><a href="./">重新載入</a></section>`);
+      show("unavailable", `<section class="card"><h2>${h("無法開啟問答")}</h2><p class="error">${esc(error.message)}</p><a href="${esc(route.href)}">${h("重新載入")}</a></section>`);
       return;
     }
   }
