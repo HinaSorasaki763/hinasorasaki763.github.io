@@ -16,7 +16,7 @@ window.QUIZ_ENGLISH = {
     "找不到這筆挑戰，或挑戰已逾期。": "This attempt could not be found or has expired.",
     "文字欄位空白或超出長度限制。": "Please enter a nickname of up to 24 characters.",
     "伺服器暫時無法完成要求。": "The server is temporarily unavailable.",
-    "狼師測驗": "The Teacher’s Quiz",
+    "狼師測驗": "The Sensei’s Quiz",
     "看鞋子猜學生": "Guess the Student by Their Shoes",
     "圖片問答": "Picture Quiz",
     "{count} 題 · 每題 {seconds} 秒": "{count} questions · {seconds} seconds per question",
